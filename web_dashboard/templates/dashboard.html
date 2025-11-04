@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard</title>
+</head>
+<body>
+    <h1>Welcome to the Dashboard</h1>
+    <a href="/logout">Logout</a>
+    <h2>Alerts</h2>
+    <div id="alerts">
+        <!-- Alerts will be displayed here -->
+    </div>
+
+    <script>
+        function getAlerts() {
+            fetch('/get_alerts')
+                .then(response => response.json())
+                .then(data => {
+                    let alertsDiv = document.getElementById('alerts');
+                    alertsDiv.innerHTML = '';
+                    for (let i = 0; i < data.length; i++) {
+                        let alert = data[i];
+                        let alertDiv = document.createElement('div');
+                        alertDiv.innerHTML = `
+                            <h3>Alert ${i + 1}</h3>
+                            <p>Latitude: ${alert[1]}</p>
+                            <p>Longitude: ${alert[2]}</p>
+                            <img src="data:image/jpeg;base64,${alert[0]}" width="300">
+                        `;
+                        alertsDiv.appendChild(alertDiv);
+                    }
+                });
+        }
+
+        // Fetch alerts every 5 seconds
+        setInterval(getAlerts, 5000);
+
+        // Fetch alerts on page load
+        getAlerts();
+    </script>
+</body>
+</html>

@@ -8,13 +8,16 @@
 import rclpy # Python library for ROS 2
 from rclpy.node import Node # Handles the creation of nodes
 from sensor_msgs.msg import Image # Image is the message type
+from px4_msgs.msg import SensorGps
 from cv_bridge import CvBridge # Package to convert between ROS and OpenCV Images
 import cv2 # OpenCV library
 from ultralytics import YOLO # YOLO library
+import requests
+import base64
 
 # Load the YOLOv8 model
-model = YOLO('yolov8m.pt')
-
+# TODO: Replace 'your_model.pt' with the actual name of your model file.
+model = YOLO('custom_model/your_model.pt')
 
 class ImageSubscriber(Node):
   """
@@ -36,9 +39,28 @@ class ImageSubscriber(Node):
       10)
     self.subscription # prevent unused variable warning
       
+    # Create a subscriber for the GPS data
+    self.gps_subscription = self.create_subscription(
+      SensorGps,
+      '/fmu/sensor_gps/in',
+      self.gps_callback,
+      10)
+    self.gps_subscription # prevent unused variable warning
+
     # Used to convert between ROS and OpenCV images
     self.br = CvBridge()
    
+    # Store the latest GPS coordinates
+    self.latitude = 0.0
+    self.longitude = 0.0
+
+  def gps_callback(self, data):
+    """
+    Callback function for the GPS data.
+    """
+    self.latitude = data.lat / 1e7
+    self.longitude = data.lon / 1e7
+
   def listener_callback(self, data):
     """
     Callback function.
@@ -50,7 +72,30 @@ class ImageSubscriber(Node):
     current_frame = self.br.imgmsg_to_cv2(data, desired_encoding="bgr8")
     image = current_frame
     # Object Detection
-    results = model.predict(image, classes=[0, 2])
+    # TODO: Replace 'fire' and 'smoke' with the actual class names from your model if they are different.
+    results = model.predict(image, classes=['fire', 'smoke'])
+
+    # If fire or smoke is detected, send an alert to the web dashboard
+    if len(results[0].boxes) > 0:
+        print("Fire or smoke detected!")
+        _, buffer = cv2.imencode('.jpg', image)
+        image_bytes = buffer.tobytes()
+        payload = {
+            'latitude': self.latitude,
+            'longitude': self.longitude
+        }
+        files = {
+            'image': ('image.jpg', image_bytes, 'image/jpeg')
+        }
+        try:
+            response = requests.post('http://127.0.0.1:5000/alert', data=payload, files=files)
+            if response.status_code == 200:
+                print("Alert sent successfully!")
+            else:
+                print(f"Failed to send alert. Status code: {response.status_code}")
+        except Exception as e:
+            print(f"Failed to send alert: {e}")
+
     img = results[0].plot()
     # Show Results
     cv2.imshow('Detected Frame', img)    
